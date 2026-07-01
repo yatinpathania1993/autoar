@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AutoAR — Accounts Receivable, automated</title>
+<style>
+  :root{
+    --ink:#151A21; --ink-soft:#5A6472; --ink-faint:#8A93A0;
+    --bg:#F4F6F8; --card:#FFFFFF; --line:#E5E8EC; --line-strong:#D3D8DE;
+    --teal:#0F766E; --teal-dark:#0B5A54; --teal-soft:#E7F2F0;
+    --s0:#0F766E; --s1:#A9820B; --s2:#C0701C; --s3:#BC5330; --s4:#B0352B;
+    --s1-bg:#FBF3DC; --s2-bg:#FBECDD; --s3-bg:#FAE6DE; --s4-bg:#F9E1DD;
+    --shadow:0 1px 2px rgba(20,24,33,.04), 0 4px 16px rgba(20,24,33,.05);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink);
+    font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums}
+  .app{max-width:1180px;margin:0 auto;padding:22px 24px 64px}
+
+  /* ---------- top bar ---------- */
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+  .brand{display:flex;align-items:center;gap:11px}
+  .mark{width:34px;height:34px;border-radius:9px;background:var(--teal);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .mark svg{width:19px;height:19px}
+  .wordmark{font-size:17px;font-weight:750;letter-spacing:-.2px;line-height:1}
+  .tagline{font-size:11.5px;color:var(--ink-soft);margin-top:2px}
+  .top-right{display:flex;align-items:center;gap:14px}
+  .asof{font-size:12px;color:var(--ink-soft);text-align:right}
+  .asof b{color:var(--ink);font-weight:650}
+  .btn{
+    font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:8px;
+    padding:9px 15px;border:1px solid var(--teal);background:var(--teal);color:#fff;
+    display:inline-flex;align-items:center;gap:7px;transition:background .15s,border-color .15s;
+  }
+  .btn:hover{background:var(--teal-dark);border-color:var(--teal-dark)}
+  .btn.ghost{background:#fff;color:var(--teal);border-color:var(--line-strong)}
+  .btn.ghost:hover{background:var(--teal-soft);border-color:var(--teal)}
+  .btn:focus-visible,a:focus-visible,tr:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+  .btn .dot{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.9}
+  .btn.running .dot{animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+
+  /* ---------- automation strip ---------- */
+  .auto-strip{
+    background:var(--teal-soft);border:1px solid #CBE4DF;border-radius:11px;
+    padding:11px 15px;margin-bottom:18px;display:flex;align-items:flex-start;gap:11px;font-size:13px;color:#0C4A44;
+  }
+  .auto-strip svg{width:17px;height:17px;flex-shrink:0;margin-top:1px}
+  .auto-strip b{font-weight:700}
+
+  /* ---------- KPI cards ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow)}
+  .kpi .label{font-size:11.5px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.5px}
+  .kpi .value{font-size:25px;font-weight:750;letter-spacing:-.6px;margin-top:7px;line-height:1}
+  .kpi .sub{font-size:12px;color:var(--ink-soft);margin-top:6px}
+  .kpi .sub.warn{color:var(--s4);font-weight:600}
+
+  /* ---------- two-col ---------- */
+  .grid2{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;margin-bottom:16px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}
+  .panel-h{padding:14px 16px 0;display:flex;justify-content:space-between;align-items:baseline}
+  .panel-h h2{font-size:14px;font-weight:700;letter-spacing:-.1px}
+  .panel-h .hint{font-size:11.5px;color:var(--ink-faint)}
+  .panel-b{padding:14px 16px 16px}
+
+  /* aging bars */
+  .aging-row{display:grid;grid-template-columns:78px 1fr auto;align-items:center;gap:10px;margin:9px 0}
+  .aging-row .cat{font-size:12.5px;color:var(--ink-soft);font-weight:600}
+  .bartrack{background:#F0F2F4;border-radius:6px;height:20px;overflow:hidden}
+  .bar{height:100%;border-radius:6px;min-width:3px;transition:width .5s cubic-bezier(.4,0,.2,1)}
+  .aging-row .amt{font-size:12.5px;font-weight:650;white-space:nowrap;text-align:right}
+  .aging-row .amt span{color:var(--ink-faint);font-weight:500;margin-left:5px}
+
+  /* action breakdown */
+  .brk{display:flex;flex-direction:column;gap:2px}
+  .brk-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .brk-row:last-child{border-bottom:0}
+  .sq{width:9px;height:9px;border-radius:2.5px;flex-shrink:0}
+  .brk-row .t{font-size:13px;flex:1}
+  .brk-row .t small{color:var(--ink-faint);display:block;font-size:11px;margin-top:1px}
+  .brk-row .c{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+
+  /* ---------- worklist table ---------- */
+  .worklist{background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);overflow:hidden}
+  .wl-h{padding:15px 18px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line)}
+  .wl-h h2{font-size:15px;font-weight:700}
+  .wl-h .hint{font-size:12px;color:var(--ink-faint)}
+  table{width:100%;border-collapse:collapse}
+  thead th{
+    font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-faint);font-weight:650;
+    text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);background:#FAFBFC;
+  }
+  thead th.r{text-align:right}
+  tbody td{padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr.monitor{background:#FCFCFD}
+  .cust{font-weight:650}
+  .inv{color:var(--ink-faint);font-size:12px;margin-top:1px}
+  .r{text-align:right}
+  .amt-cell{font-weight:700;font-variant-numeric:tabular-nums}
+  .age{display:inline-flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums;font-weight:600}
+  .age .pip{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+  .age.neg{color:var(--ink-faint);font-weight:500}
+  .pill{display:inline-block;font-size:11px;font-weight:650;padding:3px 9px;border-radius:20px;white-space:nowrap}
+  .next{font-size:12.5px;color:var(--ink-soft)}
+  .draft-btn{
+    font:inherit;font-size:12px;font-weight:600;cursor:pointer;border-radius:7px;padding:6px 11px;
+    border:1px solid var(--line-strong);background:#fff;color:var(--teal);white-space:nowrap;transition:.15s;
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .draft-btn:hover{background:var(--teal-soft);border-color:var(--teal)}
+  .draft-btn svg{width:13px;height:13px}
+  .muted-cell{color:var(--ink-faint);font-size:12px;font-style:italic}
+
+  /* ---------- drawer ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(20,24,33,.34);opacity:0;pointer-events:none;transition:opacity .22s;z-index:40}
+  .scrim.open{opacity:1;pointer-events:auto}
+  .drawer{
+    position:fixed;top:0;right:0;height:100%;width:min(460px,100%);background:#fff;z-index:50;
+    box-shadow:-10px 0 40px rgba(20,24,33,.16);transform:translateX(100%);transition:transform .26s cubic-bezier(.4,0,.2,1);
+    display:flex;flex-direction:column;
+  }
+  .drawer.open{transform:translateX(0)}
+  .dr-h{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  .dr-h .ct{font-size:16px;font-weight:750}
+  .dr-h .meta{font-size:12.5px;color:var(--ink-soft);margin-top:3px}
+  .dr-close{background:none;border:none;cursor:pointer;color:var(--ink-faint);font-size:22px;line-height:1;padding:2px 6px;border-radius:6px}
+  .dr-close:hover{background:#F0F2F4;color:var(--ink)}
+  .dr-b{padding:18px 20px;overflow-y:auto;flex:1}
+  .ai-tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--teal);background:var(--teal-soft);padding:4px 10px;border-radius:20px;margin-bottom:13px}
+  .ai-tag svg{width:13px;height:13px}
+  .email{border:1px solid var(--line);border-radius:11px;overflow:hidden}
+  .email .subj{padding:12px 15px;border-bottom:1px solid var(--line);background:#FAFBFC;font-size:13.5px;font-weight:700}
+  .email .subj span{color:var(--ink-faint);font-weight:600;margin-right:6px}
+  .email .body{padding:15px;font-size:13.5px;line-height:1.62;white-space:pre-wrap}
+  .dr-actions{display:flex;gap:10px;margin-top:15px}
+  .loading{display:flex;align-items:center;gap:11px;color:var(--ink-soft);font-size:13.5px;padding:26px 4px}
+  .spin{width:17px;height:17px;border:2.5px solid var(--line-strong);border-top-color:var(--teal);border-radius:50%;animation:rot .7s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .note{font-size:11.5px;color:var(--ink-faint);margin-top:14px;line-height:1.5}
+
+  .foot{margin-top:22px;font-size:11.5px;color:var(--ink-faint);text-align:center;line-height:1.6}
+
+  @media (max-width:860px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .grid2{grid-template-columns:1fr}
+    .hide-sm{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 13.5 9 18.5 20 6" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <div class="wordmark">AutoAR</div>
+        <div class="tagline">Accounts receivable, automated</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="asof">As of <b>Jul 1, 2026</b><br>Net-30 terms</div>
+      <button class="btn" id="runBtn"><span class="dot"></span>Run automation</button>
+    </div>
+  </div>
+
+  <div class="auto-strip" id="autoStrip">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M13 3 4 14h6l-1 7 9-11h-6l1-7Z" stroke="#0C4A44" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <div id="autoStripText"></div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="panel-h"><h2>Aging summary</h2><span class="hint">by amount outstanding</span></div>
+      <div class="panel-b" id="aging"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><h2>What the system did</h2><span class="hint">rule-based, per invoice</span></div>
+      <div class="panel-b"><div class="brk" id="breakdown"></div></div>
+    </div>
+  </div>
+
+  <div class="worklist">
+    <div class="wl-h">
+      <h2>Collections worklist</h2>
+      <span class="hint">auto-prioritized — highest risk first</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th class="r">Amount</th>
+            <th class="hide-sm">Due date</th>
+            <th class="r">Days overdue</th>
+            <th>Stage</th>
+            <th class="hide-sm">Next action</th>
+            <th class="r">Outreach</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="foot">
+    Prototype • Sample data • Collection emails are drafted by Claude (Anthropic). Payment links shown as placeholders.
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Draft outreach">
+  <div class="dr-h">
+    <div>
+      <div class="ct" id="drCust"></div>
+      <div class="meta" id="drMeta"></div>
+    </div>
+    <button class="dr-close" id="drClose" aria-label="Close">&times;</button>
+  </div>
+  <div class="dr-b" id="drBody"></div>
+</aside>
+
+<script>
+/* ============================ DATA ============================ */
+const AS_OF = new Date(2026, 6, 1); // Jul 1, 2026
+const INVOICES = [
+  {customer:"Valley Health Partners",   invoiceNo:"INV-1996", amount:18300, due:"2026-03-15", contact:"Dana Whitmore"},
+  {customer:"Grandview Clinic",         invoiceNo:"INV-1988", amount:5050,  due:"2026-02-26", contact:"Marcus Lee"},
+  {customer:"Pinnacle Ortho Center",    invoiceNo:"INV-2004", amount:6600,  due:"2026-04-02", contact:"Renee Alvarez"},
+  {customer:"Harbor Medical Associates",invoiceNo:"INV-2011", amount:11200, due:"2026-04-20", contact:"Tom Becker"},
+  {customer:"Cedar Pediatrics",         invoiceNo:"INV-2019", amount:2150,  due:"2026-05-12", contact:"Priya Nair"},
+  {customer:"Metro Diagnostics Lab",    invoiceNo:"INV-2027", amount:3900,  due:"2026-05-28", contact:"Alan Cho"},
+  {customer:"Lakeside Health System",   invoiceNo:"INV-2032", amount:15400, due:"2026-06-10", contact:"Sofia Mendes"},
+  {customer:"Beacon Behavioral Health", invoiceNo:"INV-2036", amount:7400,  due:"2026-06-18", contact:"Grace Kim"},
+  {customer:"Summit Cardiology Group",  invoiceNo:"INV-2038", amount:8750,  due:"2026-06-25", contact:"David Osei"},
+  {customer:"Northside Urgent Care",    invoiceNo:"INV-2045", amount:2800,  due:"2026-07-05", contact:"Erin Wallace"},
+  {customer:"Riverside Family Clinic",  invoiceNo:"INV-2041", amount:4200,  due:"2026-07-18", contact:"Hana Yoshida"},
+];
+
+/* ============================ HELPERS ============================ */
+const DAY = 86400000;
+function daysOverdue(dueStr){
+  const [y,m,d] = dueStr.split("-").map(Number);
+  const due = new Date(y, m-1, d);
+  return Math.round((AS_OF - due) / DAY);
+}
+function money(n){ return "$" + n.toLocaleString("en-US"); }
+function fmtDate(dueStr){
+  const [y,m,d] = dueStr.split("-").map(Number);
+  return new Date(y,m-1,d).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+}
+const firstName = c => c.split(" ")[0];
+
+// aging bucket (30-day) — for the aging report
+function bucket(d){
+  if(d<=0) return {key:"cur", label:"Current", color:"var(--s0)"};
+  if(d<=30) return {key:"b1", label:"1–30", color:"var(--s1)"};
+  if(d<=60) return {key:"b2", label:"31–60", color:"var(--s2)"};
+  if(d<=90) return {key:"b3", label:"61–90", color:"var(--s3)"};
+  return {key:"b4", label:"90+", color:"var(--s4)"};
+}
+// action stage — collection strategy tier
+function stage(d){
+  if(d<=0)  return {key:"monitor",  label:"Not due",     action:"No action — monitor",              color:"var(--s0)", bg:"var(--teal-soft)"};
+  if(d<=15) return {key:"friendly", label:"Friendly",    action:"Send friendly reminder",            color:"var(--s1)", bg:"var(--s1-bg)"};
+  if(d<=45) return {key:"firm",     label:"Firm",        action:"Send firm reminder",                color:"var(--s2)", bg:"var(--s2-bg)"};
+  if(d<=90) return {key:"final",    label:"Final notice",action:"Send final notice",                 color:"var(--s3)", bg:"var(--s3-bg)"};
+  return              {key:"escalate", label:"Escalate",   action:"Escalate — collections / review",   color:"var(--s4)", bg:"var(--s4-bg)"};
+}
+
+// enrich
+const book = INVOICES.map(inv => {
+  const d = daysOverdue(inv.due);
+  return {...inv, days:d, bucket:bucket(d), stage:stage(d)};
+}).sort((a,b) => b.days - a.days);
+
+/* ============================ METRICS ============================ */
+function metrics(){
+  const total = book.reduce((s,i)=>s+i.amount,0);
+  const overdue = book.filter(i=>i.days>0).reduce((s,i)=>s+i.amount,0);
+  const overdueCt = book.filter(i=>i.days>0).length;
+  const atRisk = book.filter(i=>i.days>90).reduce((s,i)=>s+i.amount,0);
+  const atRiskCt = book.filter(i=>i.days>90).length;
+  // DSO proxy: amount-weighted avg days outstanding (issue = due - 30)
+  const wsum = book.reduce((s,i)=>s + i.amount*(i.days+30), 0);
+  const dso = Math.round(wsum/total);
+  return {total, overdue, overdueCt, atRisk, atRiskCt, dso};
+}
+
+/* ============================ RENDER ============================ */
+function renderKPIs(){
+  const m = metrics();
+  document.getElementById("kpis").innerHTML = `
+    <div class="kpi"><div class="label">Total outstanding</div><div class="value num">${money(m.total)}</div><div class="sub">${book.length} open invoices</div></div>
+    <div class="kpi"><div class="label">Overdue</div><div class="value num">${money(m.overdue)}</div><div class="sub">${m.overdueCt} invoices past due</div></div>
+    <div class="kpi"><div class="label">At risk (90+ days)</div><div class="value num">${money(m.atRisk)}</div><div class="sub warn">${m.atRiskCt} accounts need escalation</div></div>
+    <div class="kpi"><div class="label">DSO</div><div class="value num">${m.dso} days</div><div class="sub">weighted avg days outstanding</div></div>`;
+}
+
+function renderAging(){
+  const cats = [
+    {label:"Current", color:"var(--s0)", test:d=>d<=0},
+    {label:"1–30",    color:"var(--s1)", test:d=>d>0&&d<=30},
+    {label:"31–60",   color:"var(--s2)", test:d=>d>30&&d<=60},
+    {label:"61–90",   color:"var(--s3)", test:d=>d>60&&d<=90},
+    {label:"90+",     color:"var(--s4)", test:d=>d>90},
+  ].map(c=>{
+    const items = book.filter(i=>c.test(i.days));
+    return {...c, amt:items.reduce((s,i)=>s+i.amount,0), ct:items.length};
+  });
+  const max = Math.max(...cats.map(c=>c.amt), 1);
+  document.getElementById("aging").innerHTML = cats.map(c=>`
+    <div class="aging-row">
+      <div class="cat">${c.label}</div>
+      <div class="bartrack"><div class="bar" style="width:${(c.amt/max*100).toFixed(1)}%;background:${c.color}"></div></div>
+      <div class="amt num">${money(c.amt)}<span>${c.ct}</span></div>
+    </div>`).join("");
+}
+
+function renderBreakdown(){
+  const stages = [
+    {label:"Escalated to human review", key:"escalate", color:"var(--s4)", sub:"90+ days overdue"},
+    {label:"Final notices drafted",     key:"final",    color:"var(--s3)", sub:"46–90 days overdue"},
+    {label:"Firm reminders queued",     key:"firm",     color:"var(--s2)", sub:"16–45 days overdue"},
+    {label:"Friendly reminders queued", key:"friendly", color:"var(--s1)", sub:"1–15 days overdue"},
+    {label:"Monitoring (not yet due)",  key:"monitor",  color:"var(--s0)", sub:"no action needed"},
+  ].map(s=>({...s, ct:book.filter(i=>i.stage.key===s.key).length}));
+  document.getElementById("breakdown").innerHTML = stages.map(s=>`
+    <div class="brk-row">
+      <span class="sq" style="background:${s.color}"></span>
+      <div class="t">${s.label}<small>${s.sub}</small></div>
+      <div class="c num">${s.ct}</div>
+    </div>`).join("");
+}
+
+function renderTable(){
+  document.getElementById("tbody").innerHTML = book.map((inv,idx)=>{
+    const st = inv.stage, monitor = st.key==="monitor";
+    const ageCls = inv.days<=0 ? "age neg" : "age";
+    const ageTxt = inv.days<=0 ? (inv.days===0?"due today":`in ${-inv.days} days`) : `${inv.days} days`;
+    const btn = monitor
+      ? `<span class="muted-cell">not due</span>`
+      : `<button class="draft-btn" data-i="${idx}">
+           <svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4z" stroke="currentColor" stroke-width="1.7"/><path d="m4 6 8 6 8-6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+           Draft
+         </button>`;
+    return `
+    <tr class="${monitor?'monitor':''}">
+      <td><div class="cust">${inv.customer}</div><div class="inv">${inv.invoiceNo}</div></td>
+      <td class="r amt-cell num">${money(inv.amount)}</td>
+      <td class="hide-sm num">${fmtDate(inv.due)}</td>
+      <td class="r"><span class="${ageCls}"><span class="pip" style="background:${inv.bucket.color}"></span>${ageTxt}</span></td>
+      <td><span class="pill" style="color:${st.color};background:${st.bg}">${st.label}</span></td>
+      <td class="hide-sm next">${st.action}</td>
+      <td class="r">${btn}</td>
+    </tr>`;
+  }).join("");
+  document.querySelectorAll(".draft-btn").forEach(b=>{
+    b.addEventListener("click", ()=>openDrawer(book[+b.dataset.i]));
+  });
+}
+
+function renderStrip(){
+  const c = k => book.filter(i=>i.stage.key===k).length;
+  const m = metrics();
+  document.getElementById("autoStripText").innerHTML =
+    `<b>Automation run complete.</b> Processed ${book.length} open invoices in 0.2s — `+
+    `${c("friendly")+c("firm")} reminders queued, ${c("final")} final notices drafted, `+
+    `<b>${c("escalate")} escalated to human review</b> (${money(m.atRisk)} at risk). Nothing left to age by hand.`;
+}
+
+function renderAll(){ renderKPIs(); renderAging(); renderBreakdown(); renderTable(); renderStrip(); }
+
+/* ============================ RUN BUTTON ============================ */
+document.getElementById("runBtn").addEventListener("click", function(){
+  const btn=this; if(btn.classList.contains("running")) return;
+  btn.classList.add("running"); btn.childNodes[1].nodeValue="Running…";
+  document.getElementById("autoStripText").textContent="Re-aging the book, applying collection rules, prioritizing the queue…";
+  setTimeout(()=>{ renderAll(); btn.classList.remove("running"); btn.childNodes[1].nodeValue="Run automation"; }, 900);
+});
+
+/* ============================ AI EMAIL DRAWER ============================ */
+const drawer=document.getElementById("drawer"), scrim=document.getElementById("scrim");
+function closeDrawer(){ drawer.classList.remove("open"); scrim.classList.remove("open"); }
+document.getElementById("drClose").addEventListener("click", closeDrawer);
+scrim.addEventListener("click", closeDrawer);
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeDrawer(); });
+
+function toneGuidance(key){
+  return {
+    friendly:"Warm and friendly. Assume this was a simple oversight. No pressure.",
+    firm:"Polite but firm. Note the invoice is now significantly past due and ask for prompt payment.",
+    final:"Serious and direct. This is a final notice before escalation; mention that continued non-payment could affect their account or service.",
+    escalate:"Formal and clear. Inform them the account is being escalated to collections and request immediate payment or a call to arrange terms."
+  }[key];
+}
+function templateEmail(inv){
+  const f=firstName(inv.contact), no=inv.invoiceNo, amt=money(inv.amount), due=fmtDate(inv.due), d=inv.days;
+  const T={
+    friendly:{s:`Quick reminder — invoice ${no} (${amt})`,
+      b:`Hi ${f},\n\nHope you're doing well. A quick reminder that invoice ${no} for ${amt} was due on ${due} and is now ${d} days past due. It may have slipped through — you can settle it here: [payment link].\n\nIf it's already on the way, thank you and please ignore this note. Happy to answer any questions.\n\nBest,\nAmigo Billing`},
+    firm:{s:`Past due — invoice ${no} (${amt}), ${d} days overdue`,
+      b:`Hi ${f},\n\nOur records show invoice ${no} for ${amt}, due ${due}, is now ${d} days past due. Please arrange payment at your earliest convenience: [payment link].\n\nIf there's a question about the invoice or you'd like to set up a payment plan, just reply here and we'll sort it out. We'd appreciate resolution within the next 5 business days.\n\nThank you,\nAmigo Billing`},
+    final:{s:`Final notice — invoice ${no} (${amt})`,
+      b:`Hi ${f},\n\nThis is a final notice for invoice ${no} of ${amt}, now ${d} days overdue (due ${due}). To keep your account in good standing and avoid any interruption to service, please pay in full within 5 business days: [payment link].\n\nIf payment has already been made, let us know so we can update our records. We're glad to discuss options — just reply here.\n\nAmigo Billing`},
+    escalate:{s:`Account escalation — invoice ${no} (${amt}), ${d} days overdue`,
+      b:`Hi ${f},\n\nInvoice ${no} for ${amt} is now ${d} days past due (due ${due}) and is being escalated to our collections process. To stop the escalation, please pay in full or contact us to arrange terms within 3 business days: [payment link].\n\nWe'd much rather resolve this directly — reply to this email or call us and we'll work with you.\n\nAmigo Billing`}
+  }[inv.stage.key];
+  return `Subject: ${T.s}\n\n${T.b}`;
+}
+
+async function aiEmail(inv){
+  const prompt =
+`You are the accounts receivable assistant for Amigo, a healthcare technology company that bills clinics and health systems for its services. Write one short collection email to a business customer about an overdue invoice.
+
+Tone: ${toneGuidance(inv.stage.key)}
+
+Details:
+- Customer (a healthcare business): ${inv.customer}
+- Contact person: ${inv.contact}
+- Invoice number: ${inv.invoiceNo}
+- Amount due: ${money(inv.amount)}
+- Original due date: ${fmtDate(inv.due)}
+- Days overdue: ${inv.days}
+
+Rules:
+- Address the contact by first name.
+- Clearly state the invoice number, amount, and how many days overdue it is.
+- Give one clear next step and include a payment link as the literal placeholder [payment link].
+- Keep it under 130 words, warm and human, no jargon.
+- Sign off as "Amigo Billing".
+Return ONLY the email: a "Subject:" line first, then a blank line, then the body. No preamble or commentary.`;
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({ model:"claude-sonnet-4-6", max_tokens:1000, messages:[{role:"user", content:prompt}] })
+  });
+  const data = await res.json();
+  const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+  if(!text) throw new Error("empty");
+  return text;
+}
+
+function renderEmail(raw, viaAI){
+  let subject="", body=raw;
+  const m = raw.match(/^\s*Subject:\s*(.+?)\r?\n([\s\S]*)$/i);
+  if(m){ subject=m[1].trim(); body=m[2].trim(); }
+  const src = viaAI
+    ? `<span class="ai-tag"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Drafted by Claude</span>`
+    : `<span class="ai-tag" style="color:var(--ink-soft);background:#F0F2F4"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4z" stroke="currentColor" stroke-width="1.7"/></svg>Template draft (offline)</span>`;
+  document.getElementById("drBody").innerHTML = `
+    ${src}
+    <div class="email">
+      ${subject?`<div class="subj"><span>Subject:</span>${subject}</div>`:""}
+      <div class="body" id="emailBody">${body.replace(/</g,"&lt;")}</div>
+    </div>
+    <div class="dr-actions">
+      <button class="btn" id="copyBtn">Copy email</button>
+      <button class="btn ghost" id="regenBtn">Regenerate</button>
+    </div>
+    <div class="note">Generated automatically from the invoice's stage and details. Review before sending — payment link is a placeholder.</div>`;
+  document.getElementById("copyBtn").addEventListener("click", ()=>{
+    const t = (subject?`Subject: ${subject}\n\n`:"") + body;
+    navigator.clipboard.writeText(t).then(()=>{
+      const b=document.getElementById("copyBtn"); b.textContent="Copied ✓";
+      setTimeout(()=>b.textContent="Copy email",1500);
+    });
+  });
+  document.getElementById("regenBtn").addEventListener("click", ()=>generate(currentInv));
+}
+
+let currentInv=null;
+async function generate(inv){
+  document.getElementById("drBody").innerHTML =
+    `<div class="loading"><span class="spin"></span>Drafting a ${inv.stage.label.toLowerCase()} outreach email for ${firstName(inv.contact)}…</div>`;
+  try{
+    const text = await aiEmail(inv);
+    renderEmail(text, true);
+  }catch(e){
+    renderEmail(templateEmail(inv), false);
+  }
+}
+function openDrawer(inv){
+  currentInv=inv;
+  document.getElementById("drCust").textContent = inv.customer;
+  document.getElementById("drMeta").innerHTML =
+    `${inv.invoiceNo} • ${money(inv.amount)} • <b style="color:${inv.stage.color}">${inv.days} days overdue</b> • ${inv.stage.action}`;
+  scrim.classList.add("open"); drawer.classList.add("open");
+  generate(inv);
+}
+
+/* ============================ INIT ============================ */
+renderAll();
+</script>
+</body>
+</html>
